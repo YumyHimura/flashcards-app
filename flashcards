@@ -1,0 +1,335 @@
+import { useState, useEffect } from "react";
+
+function getToday() {
+  return new Date().toISOString().split("T")[0];
+}
+
+const tagColors = [
+  "#ff6b6b",
+  "#6bcB77",
+  "#4d96ff",
+  "#ffd93d",
+  "#c77dff",
+  "#ff9f1c",
+];
+
+export default function FlashcardApp() {
+  const [front, setFront] = useState("");
+  const [back, setBack] = useState("");
+  const [tag, setTag] = useState("");
+  const [filterTag, setFilterTag] = useState("");
+  const [cards, setCards] = useState([]);
+  const [studyCards, setStudyCards] = useState([]);
+  const [difficultQueue, setDifficultQueue] = useState([]);
+  const [mediumQueue, setMediumQueue] = useState([]);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [darkMode, setDarkMode] = useState(true);
+  const [slideDir, setSlideDir] = useState("right");
+
+  useEffect(() => {
+    const saved = localStorage.getItem("flashcards");
+    if (saved) setCards(JSON.parse(saved));
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem("flashcards", JSON.stringify(cards));
+  }, [cards]);
+
+  const shuffleArray = (array) => [...array].sort(() => Math.random() - 0.5);
+
+  const addCard = () => {
+    if (!front || !back) return;
+    setCards([...cards, { front, back, tag }]);
+    setFront("");
+    setBack("");
+    setTag("");
+  };
+
+  const filteredCards = filterTag
+    ? cards.filter((c) => c.tag === filterTag)
+    : cards;
+
+  const startStudy = () => {
+    if (filteredCards.length === 0) return;
+    const shuffled = shuffleArray(filteredCards);
+    setStudyCards(shuffled);
+    setDifficultQueue([]);
+    setMediumQueue([]);
+    setCurrentIndex(0);
+    setFlipped(false);
+    setFullscreen(true);
+  };
+
+  const currentCard = studyCards[currentIndex];
+
+  const handleAnswer = (level) => {
+    setFlipped(false);
+    setSlideDir("right");
+
+    if (level === "hard") {
+      setDifficultQueue((prev) => [...prev, currentCard]);
+    } else if (level === "medium") {
+      setMediumQueue((prev) => [...prev, currentCard]);
+    }
+
+    if (currentIndex + 1 < studyCards.length) {
+      setCurrentIndex((prev) => prev + 1);
+    } else {
+      // prioridade: difíceis → médios
+      if (difficultQueue.length > 0) {
+        setStudyCards(shuffleArray(difficultQueue));
+        setDifficultQueue([]);
+        setCurrentIndex(0);
+      } else if (mediumQueue.length > 0) {
+        setStudyCards(shuffleArray(mediumQueue));
+        setMediumQueue([]);
+        setCurrentIndex(0);
+      } else {
+        setFullscreen(false);
+      }
+    }
+  };
+
+  const prevCard = () => {
+    setSlideDir("left");
+    setFlipped(false);
+    setCurrentIndex(
+      (prev) => (prev - 1 + studyCards.length) % studyCards.length
+    );
+  };
+
+  useEffect(() => {
+    const handleKey = (e) => {
+      if (!fullscreen) return;
+      if (e.key === "ArrowRight") handleAnswer("easy");
+      if (e.key === "ArrowLeft") prevCard();
+      if (e.key === " ") setFlipped((f) => !f);
+      if (e.key === "1") handleAnswer("easy");
+      if (e.key === "2") handleAnswer("medium");
+      if (e.key === "3") handleAnswer("hard");
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [fullscreen, studyCards, currentIndex, difficultQueue, mediumQueue]);
+
+  const getTagColor = (tag) => {
+    if (!tag) return "#888";
+    const index = tag
+      .split("")
+      .reduce((acc, char) => acc + char.charCodeAt(0), 0);
+    return tagColors[index % tagColors.length];
+  };
+
+  const theme = darkMode
+    ? {
+        background: "linear-gradient(135deg, #1a1a1a, #2a2a2a, #3a3a3a)",
+        color: "#fff",
+      }
+    : { background: "#fff", color: "#000" };
+
+  return (
+    <div style={{ minHeight: "100vh", display: "flex", ...theme }}>
+      <div style={{ width: 220, padding: 20, borderRight: "1px solid #444" }}>
+        <h2>📚</h2>
+        <button onClick={() => setFilterTag("")}>Todos</button>
+        {Array.from(new Set(cards.map((c) => c.tag))).map((t, i) => (
+          <div key={i}>
+            <button onClick={() => setFilterTag(t)}>
+              {t || "Sem etiqueta"}
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ flex: 1, padding: 20, position: "relative" }}>
+        {!fullscreen && (
+          <>
+            <h1 style={{ textAlign: "center" }}>Flashcards</h1>
+
+            <button onClick={() => setDarkMode(!darkMode)}>Tema</button>
+
+            <div
+              style={{
+                marginTop: 10,
+                display: "flex",
+                flexDirection: "column",
+                gap: 8,
+              }}
+            >
+              <input
+                placeholder="Frente"
+                value={front}
+                onChange={(e) => setFront(e.target.value)}
+              />
+              <input
+                placeholder="Verso"
+                value={back}
+                onChange={(e) => setBack(e.target.value)}
+              />
+              <input
+                placeholder="Etiqueta"
+                value={tag}
+                onChange={(e) => setTag(e.target.value)}
+              />
+              <button onClick={addCard}>Adicionar</button>
+            </div>
+
+            <button onClick={startStudy} style={{ marginTop: 10 }}>
+              Iniciar Estudo
+            </button>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))",
+                gap: 16,
+                marginTop: 20,
+              }}
+            >
+              {filteredCards.map((c, i) => (
+                <div
+                  key={i}
+                  style={{ background: "#222", borderRadius: 16, padding: 16 }}
+                >
+                  <div style={{ fontWeight: "bold" }}>{c.front}</div>
+                  <div
+                    style={{
+                      marginTop: 8,
+                      fontSize: 12,
+                      background: getTagColor(c.tag),
+                      padding: "4px 8px",
+                      borderRadius: 8,
+                      display: "inline-block",
+                    }}
+                  >
+                    {c.tag || "sem etiqueta"}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {fullscreen && currentCard && (
+          <>
+            <div
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                width: "100%",
+                height: 6,
+                background: "#555",
+              }}
+            >
+              <div
+                style={{
+                  width: `${((currentIndex + 1) / studyCards.length) * 100}%`,
+                  height: "100%",
+                  background: "#fff",
+                }}
+              />
+            </div>
+
+            <div
+              style={{
+                height: "100vh",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                perspective: 1000,
+              }}
+            >
+              <div
+                key={currentIndex}
+                style={{ animation: `slide-${slideDir} 0.4s` }}
+              >
+                <div
+                  onClick={() => setFlipped(!flipped)}
+                  style={{
+                    width: 400,
+                    height: 250,
+                    position: "relative",
+                    transformStyle: "preserve-3d",
+                    transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)",
+                    transition: "transform 0.6s",
+                  }}
+                >
+                  <div
+                    style={{
+                      position: "absolute",
+                      width: "100%",
+                      height: "100%",
+                      backfaceVisibility: "hidden",
+                      background: "#333",
+                      borderRadius: 16,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    {currentCard.front}
+                  </div>
+                  <div
+                    style={{
+                      position: "absolute",
+                      width: "100%",
+                      height: "100%",
+                      backfaceVisibility: "hidden",
+                      background: "#555",
+                      borderRadius: 16,
+                      transform: "rotateY(180deg)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    {currentCard.back}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Botões estilo Anki */}
+            <div
+              style={{
+                position: "absolute",
+                bottom: 40,
+                width: "100%",
+                display: "flex",
+                justifyContent: "center",
+                gap: 20,
+              }}
+            >
+              <button onClick={() => handleAnswer("easy")}>Fácil</button>
+              <button onClick={() => handleAnswer("medium")}>Médio</button>
+              <button onClick={() => handleAnswer("hard")}>Difícil</button>
+            </div>
+
+            <button
+              onClick={() => setFullscreen(false)}
+              style={{ position: "absolute", bottom: 10, right: 20 }}
+            >
+              Sair
+            </button>
+          </>
+        )}
+      </div>
+
+      <style>
+        {`
+          @keyframes slide-right {
+            from { transform: translateX(100px); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+          }
+          @keyframes slide-left {
+            from { transform: translateX(-100px); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+          }
+        `}
+      </style>
+    </div>
+  );
+}
